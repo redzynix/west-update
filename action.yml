@@ -30,8 +30,28 @@ runs:
       shell: bash
       run: |
         if [ -z "$(which west)" ]; then
-          echo "west is not installed or missing in PATH, exiting..."
-          exit 1
+          echo "west is not installed or missing in PATH, trying to install west now..."
+
+          set +e
+          pip_cmd=( "pip install west" "pip3 install --user west" )
+
+          for install_cmd in "${pip_cmd[@]}";
+          do
+            echo "trying to install pip with: ${install_cmd}"
+            eval $install_cmd
+            install_rc=$?
+
+            if [[ "${install_rc}" == "0" ]]; then
+              echo "Done!"
+              break
+            else
+              echo "west could not be installed, rc: ${install_rc}"
+            fi
+
+          done
+
+          set -e
+          exit $install_rc
         fi
 
     - name: 'Running west init'
