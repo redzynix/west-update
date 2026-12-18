@@ -1,0 +1,65 @@
+# - a basic github action wrapper for running west update
+
+name: 'west update'
+description: 'Run west update in specified directory'
+inputs:
+  args:
+    description: 'Args used for west update, leave blank for none.'
+    required: false
+    default: '--narrow --fetch-opt=--filter=tree:0'
+  directory:
+    description: 'Directory where west update will be run, leave blank for current directory.'
+    required: false
+    default: '.'
+  init:
+    description: 'Tell action to init the repo before updating'
+    required: false
+    default: true
+    type: boolean
+  retries:
+    description: 'Number of retries for west update, by default there are 3 retries.'
+    required: false
+    default: 3
+    type: number
+
+runs:
+  using: 'composite'
+
+  steps:
+    - name: 'Check if west is installed'
+      shell: bash
+      run: |
+        if [ -z "$(which west)" ]; then
+          echo "west is not installed or missing in PATH, exiting..."
+          exit 1
+        fi
+
+    - name: 'Running west init'
+      shell: bash
+      if: ${{ inputs.init }}
+      working-directory: '${{ inputs.directory }}'
+      run: |
+        west init -l .
+
+    - name: 'Running west update'
+      shell: bash
+      working-directory: '${{ inputs.directory }}'
+      env:
+        ARGS: '${{ inputs.args }}'
+        RETRIES: ${{ inputs.retries }}
+      run: |
+        set +e
+        try_num=1
+        directory=$(pwd)
+
+        while [ $try_num -le $RETRIES ];
+        do
+          echo "::group::Running west update in ${directory}, try number: ${try_num}/${RETRIES}"
+          west update $ARGS
+          west_rc=$?
+          try_num=$(( try_num+1 ))
+          echo "::endgroup::"
+        done
+
+        set -e
+        exit $west_rc
