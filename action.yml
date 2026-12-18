@@ -27,6 +27,7 @@ runs:
 
   steps:
     - name: 'Check if west is installed'
+      if: runner.os == 'Linux'
       shell: bash
       run: |
         if [ -z "$(which west)" ]; then
@@ -54,14 +55,54 @@ runs:
           exit $install_rc
         fi
 
+    - name: 'Check if west is installed - Windows'
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        if (-not (Get-Command west -ErrorAction SilentlyContinue)) {
+          Write-Host "west is not installed or missing in PATH, trying to install west now..."
+
+          $pipCmds = @(
+            @('pip',  'install', 'west'),
+            @('pip3', 'install', '--user', 'west')
+          )
+
+          $installRc = 1
+          foreach ($cmd in $pipCmds) {
+            Write-Host "trying to install west with: $($cmd -join ' ')"
+
+            $exe  = $cmd[0]
+            $args = $cmd[1..($cmd.Length - 1)]
+            & $exe @args
+            $installRc = $LASTEXITCODE
+
+            if ($installRc -eq 0) {
+              Write-Host "Done!"
+              break
+            } else {
+              Write-Host "west could not be installed, rc: $installRc"
+            }
+          }
+
+          exit $installRc
+        }
+
     - name: 'Running west init'
+      if: runner.os == 'Linux' && inputs.init == 'true'
       shell: bash
-      if: ${{ inputs.init }}
+      working-directory: '${{ inputs.directory }}'
+      run: |
+        west init -l .
+
+    - name: 'Running west init - Windows'
+      if: runner.os == 'Windows' && inputs.init == 'true'
+      shell: pwsh
       working-directory: '${{ inputs.directory }}'
       run: |
         west init -l .
 
     - name: 'Running west update'
+      if: runner.os == 'Linux'
       shell: bash
       working-directory: '${{ inputs.directory }}'
       env:
@@ -88,3 +129,31 @@ runs:
 
         set -e
         exit $west_rc
+
+    - name: 'Running west update - Windows'
+      if: runner.os == 'Windows'
+      shell: pwsh
+      working-directory: '${{ inputs.directory }}'
+      env:
+        ARGS: '${{ inputs.args }}'
+        RETRIES: ${{ inputs.retries }}
+      run: |
+        $retries   = [int]$env:RETRIES
+        $directory = (Get-Location).Path
+        $westRc    = 1
+
+        for ($tryNum = 1; $tryNum -le $retries; $tryNum++) {
+          Write-Host "::group::Running west update in $directory, try number: $tryNum/$retries"
+
+          $westArgs = @()
+          if ($env:ARGS) { $westArgs = $env:ARGS -split '\s+' | Where-Object { $_ } }
+
+          & west update @westArgs
+          $westRc = $LASTEXITCODE
+
+          Write-Host "::endgroup::"
+
+          if ($westRc -eq 0) { break }
+        }
+
+        exit $westRc
