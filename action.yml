@@ -57,6 +57,11 @@ runs:
           echo "::group::Running west update in ${directory}, try number: ${try_num}/${RETRIES}"
           west update $ARGS
           west_rc=$?
+
+          if [[ "${west_rc}" == "0" ]]; then
+            break
+          fi
+
           try_num=$(( try_num+1 ))
           echo "::endgroup::"
         done
